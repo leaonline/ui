@@ -1,13 +1,12 @@
 <template name="connectItemRenderer">
-    <div class="d-flex justify-content-between p-3 connect-root">
+    <div class="d-flex justify-content-between p-3 connect-root" style="--connect-color: var(--bs-{{color}});">
         <div class="left connect-container me-5">
             {{#each leftItem in value.left}}
                 <div class="d-flex my-2">
                 {{#if leftItem.tts}}
-                    {{> soundbutton text=tts}}
+                    {{> soundbutton text=leftItem.tts}}
                 {{/if}}
-                <div class="p-3 connect-source {{#unless readOnly}}connect-draggable{{/unless}} border {{#if hover "left" @index}}bg-light border-{{color}}{{else}}bg-white border-secondary{{/if}}"
-                     draggable="{{#unless readOnly}}true{{/unless}}"
+                <div class="p-3 connect-source {{#unless readOnly}}connect-draggable{{/unless}} border {{#if hover "left" @index}}bg-light border-{{color}}{{else}}bg-white border-secondary{{/if}} {{#if isSelected @index}}connect-active{{/if}}"
                      data-side="left"
                      data-index={{@index}}>
                     {{#if leftItem.image}}
@@ -28,12 +27,12 @@
             {{#each rightItem in value.right}}
                 <div class="d-flex align-items-center my-2">
                     {{#if rightItem.tts}}
-                        {{> soundbutton text=tts}}
+                        {{> soundbutton text=rightItem.tts}}
                     {{/if}}
-                    <div class="p-3 dropzone connect-dropzone p-4 border border-2 {{#if dragging}}border-{{color}} dashed{{else}}border-secondary{{/if}} mr-2 {{#if dragOver @index}}bg-{{color}}{{else}}bg-white{{/if}}" data-index={{@index}}>
+                    <div class="p-3 dropzone connect-dropzone p-4 border border-2 {{#if dragging}}border-{{color}} dashed connect-target{{else}}border-secondary{{/if}} mr-2 {{#if dragOver @index}}bg-{{color}} connect-active{{else}}bg-white{{/if}}" data-index={{@index}}>
                         {{#if rightItem.image}}
-                            {{> image src=leftItem.image
-                                    alt="left image"
+                            {{> image src=rightItem.image
+                                    alt="right image"
                                     class="dropzone-child"
                                     cors="Anonymous"}}
                         {{/if}}
@@ -57,6 +56,11 @@
             </button>
             {{/unless}}
         {{/each}}
+
+        {{! live preview while dragging, updated directly from JS, see updatePreview }}
+        <svg class="connect-preview" aria-hidden="true">
+            <line class="connect-preview-line" x1="0" y1="0" x2="0" y2="0"/>
+        </svg>
     </div>
     {{#if explanations}}
         {{> itemExplanations explanations=explanations color=color}}

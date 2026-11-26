@@ -8,11 +8,67 @@
 }
 
 .connect-draggable {
+    cursor: grab;
+    /* keep iOS from turning the gesture into scroll, zoom,
+       text selection or the long-press callout menu */
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.connect-draggable:active {
     cursor: grabbing;
+}
+
+.connect-draggable img {
+    -webkit-user-drag: none;
 }
 
 .connect-dropzone {
     border-width: 2px !important;
+}
+
+/* iOS Safari only dispatches delegated clicks on non-interactive
+   elements that have a pointer cursor, needed for tap-tap mode */
+.connect-target {
+    cursor: pointer;
+}
+
+/* Strong highlight for the dragged source and the hovered dropzone.
+   We use a box-shadow ring instead of a thicker border on purpose:
+   it doesn't affect layout, so existing lines and dropzones don't
+   shift around in the middle of a drag. */
+.connect-source,
+.connect-dropzone {
+    transition: box-shadow 0.1s ease-out;
+}
+
+.connect-active {
+    box-shadow:
+        0 0 0 4px var(--connect-color, var(--bs-primary)),
+        0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.connect-preview {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.connect-preview-visible {
+    display: block;
+}
+
+.connect-preview-line {
+    stroke: var(--connect-color, var(--bs-primary));
+    stroke-width: 3;
+    stroke-linecap: round;
 }
 
 .dashed {
@@ -25,7 +81,9 @@
 
 .connect-line {
     position: absolute;
-    inset: 0;
+    /* top/left instead of inset for older Safari (< 14.1) */
+    top: 0;
+    left: 0;
     pointer-events: none;
     overflow: visible;
     stroke-dasharray: 482.6;
