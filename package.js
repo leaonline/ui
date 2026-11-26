@@ -21,6 +21,7 @@ Package.onUse((api) => {
   api.use([
     'ecmascript',
     'templating@1.4.4',
+    'tracker',
     'reactive-dict',
     'dynamic-import',
     'leaonline:corelib',
@@ -33,6 +34,11 @@ Package.onTest((api) => {
   api.use('random')
   api.use([
     'templating@1.4.4',
+    'blaze',
+    'tracker',
+    'reactive-var',
+    'jkuester:template-states@1.0.0',
+    'jkuester:template-loader@2.0.0',
     'jquery@3.0.0',
     'lmieulet:meteor-legacy-coverage@0.4.0',
     'lmieulet:meteor-coverage@5.0.0',

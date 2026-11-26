@@ -29,7 +29,7 @@
             {{#if token.isNewLine}}
                 <div class="d-block p-2"></div>
             {{else if token.isToken}}
-                <span class="cloze-input-group no-wrap {{#unless token.group}}mx-1{{/unless}}">
+                <span class="cloze-input-group {{#if token.wasScored}}text-wrap{{else}}text-nowrap{{/if}} {{#unless token.group}}mx-1{{/unless}}">
                     {{> clozeItemRenderValueToken token=token color=color}}
                 </span>
             {{else if entry.isEmpty}}
@@ -74,7 +74,7 @@
                    size="{{valueToken.length}}"
                    maxlength="{{maxLength valueToken.length}}">
             {{#if shouldShowCorrectResponse token}}
-                <span class="item-border-expected p-2 lea-text">{{token.expected}}</span>
+                <span class="item-border-expected d-inline-block mw-100 text-wrap text-break p-2 lea-text">{{token.expected}}</span>
             {{/if}}
         {{else if isEmpty valueToken}}
                 <input type="text"
@@ -107,7 +107,7 @@
                 {{/each}}
             </select>
             {{#if shouldShowCorrectResponse token}}
-                <span class="item-border-expected p-2 lea-text">{{token.expected}}</span>
+                <span class="item-border-expected d-inline-block mw-100 text-wrap text-break p-2 lea-text">{{token.expected}}</span>
             {{/if}}
         {{else if isText valueToken}}
             <span class="cloze-text-block" data-score="0">{{valueToken.value}}</span>

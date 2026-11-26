@@ -1,5 +1,6 @@
 import { Template } from 'meteor/templating'
 import { Meteor } from 'meteor/meteor'
+import { Tracker } from 'meteor/tracker'
 import '../factory/TaskRendererFactory'
 import '../../components/actionButton/actionButton'
 import './taskPageRenderer.html'
@@ -95,7 +96,117 @@ Template.taskPageRenderer.onCreated(function () {
   })
 
   parseData(instance.data)
+
+  /**
+   * Locks the current height of the page, so the document does not shrink
+   * while the next page loads. Otherwise the browser clamps the scroll
+   * position and the view jumps up.
+   * @return {number} id of this page change
+   */
+  instance.lockPageHeight = () => {
+    instance.pageChangeId = (instance.pageChangeId || 0) + 1
+    const lock = instance.find('.lea-unit-page-lock')
+    if (lock) {
+      lock.style.minHeight = `${lock.offsetHeight}px`
+    }
+    return instance.pageChangeId
+  }
+
+  /**
+   * Runs once the new page has been rendered. Content of the new page
+   * (items, images) often arrives a few frames later, so we wait until its
+   * height settles, scroll smoothly while the height is still locked and only
+   * release the lock when scrolling is done. The scroll target never exceeds
+   * what the document can scroll after the release, so releasing never jumps.
+   */
+  instance.completePageChange = () => {
+    const pageChangeId = instance.pageChangeId
+    const isCurrent = () => !instance.view.isDestroyed && pageChangeId === instance.pageChangeId
+
+    Tracker.afterFlush(() => {
+      if (!isCurrent()) return
+
+      // query after the flush, parts may have been re-rendered
+      const lock = instance.find('.lea-unit-page-lock')
+      const container = instance.find('.lea-unit-current-content-container')
+      if (!lock || !container) return
+
+      const release = () => {
+        if (pageChangeId === instance.pageChangeId) {
+          lock.style.minHeight = ''
+        }
+      }
+
+      whenHeightSettled(lock, () => {
+        if (!isCurrent()) return
+        scrollToPageCounter({ lock, container, release })
+      })
+    })
+  }
 })
+
+// how long the new page's height must stay unchanged to count as rendered
+const SETTLE_MS = 100
+// stop waiting for content after this, e.g. on slow images
+const SETTLE_MAX_MS = 1500
+// release the height lock, in case the browser never fires scrollend
+const SCROLL_END_FALLBACK_MS = 1000
+
+const prefersReducedMotion = () =>
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// height of the lock's content regardless of its min-height; the card is its
+// only child and carries no margins (they are on the lock), so this is exact
+const getContentHeight = lock =>
+  lock.querySelector('.lea-unit-current-content-container').offsetHeight
+
+const whenHeightSettled = (lock, callback) => {
+  const start = performance.now()
+  let lastHeight = getContentHeight(lock)
+  let lastChange = start
+
+  const check = now => {
+    const height = getContentHeight(lock)
+    if (height !== lastHeight) {
+      lastHeight = height
+      lastChange = now
+    }
+
+    if (now - lastChange >= SETTLE_MS || now - start >= SETTLE_MAX_MS) {
+      return callback()
+    }
+
+    requestAnimationFrame(check)
+  }
+
+  requestAnimationFrame(check)
+}
+
+const scrollToPageCounter = ({ lock, container, release }) => {
+  // the document shrinks by this amount once the lock is released
+  const shrinkBy = Math.max(0, lock.offsetHeight - getContentHeight(lock))
+  const docHeight = document.documentElement.scrollHeight - shrinkBy
+  const maxScroll = Math.max(0, docHeight - window.innerHeight)
+  const containerTop = container.getBoundingClientRect().top + window.scrollY
+  const top = Math.round(Math.min(containerTop, maxScroll))
+
+  if (Math.abs(top - window.scrollY) < 1) {
+    return release()
+  }
+
+  let released = false
+  const releaseOnce = () => {
+    if (released) return
+    released = true
+    window.removeEventListener('scrollend', releaseOnce)
+    release()
+  }
+
+  window.addEventListener('scrollend', releaseOnce)
+  setTimeout(releaseOnce, SCROLL_END_FALLBACK_MS)
+  window.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+}
 
 Template.taskPageRenderer.helpers({
   loadComplete () {
@@ -203,23 +314,18 @@ Template.taskPageRenderer.events({
       throw new Error(`Undefined page for current index ${newPage.currentPageCount}`)
     }
 
-    const $current = templateInstance.$('.lea-unit-current-content-container')
-    const currentHeight = $current.height()
-    const oldContainerCss = $current.css('height') || ''
-    $current.css('height', `${currentHeight}px`)
+    templateInstance.lockPageHeight()
 
     if (typeof templateInstance.data.onNewPage === 'function') {
       templateInstance.state.set('waitForSubmit', true)
       templateInstance.data.onNewPage({ action, newPage }, () => {
         templateInstance.state.set(newPage)
         templateInstance.state.set('waitForSubmit', false)
+        templateInstance.completePageChange()
       })
     } else {
       templateInstance.state.set(newPage)
-
-      setTimeout(() => {
-        $current.css('height', oldContainerCss)
-      }, 100)
+      templateInstance.completePageChange()
     }
   },
   'click .lea-pagenav-finish-button' (event, templateInstance) {
@@ -233,7 +339,8 @@ Template.taskPageRenderer.events({
   'click .lea-evaluate-btn': async function (event, templateInstance) {
     event.preventDefault()
     if (templateInstance.data.onEvaluate) {
-      const scoring = await templateInstance.data.onEvaluate()
+      const internal = templateInstance.state.all()
+      const scoring = await templateInstance.data.onEvaluate(internal)
       templateInstance.state.set({ scoring })
     }
 

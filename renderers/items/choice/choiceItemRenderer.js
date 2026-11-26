@@ -177,19 +177,23 @@ Template.choiceItemRenderer.helpers({
   isExpected(index) {
     return Template.instance().state.get('scoring')?.[index]?.isExpected
   },
-  getColor (index) {
+  borderClass (index) {
     const instance = Template.instance()
     const scoring = instance.state.get('scoring')
     if (scoring) {
       const entry = scoring[index]
-      if (entry?.color) return entry.color
+      if (entry?.color) return `border-${entry.color}`
     }
 
     if (instance.isSelected(index)) {
-      return instance.state.get('color')
+      return `border-${instance.state.get('color')}`
     }
 
-    return 'light'
+    // choices that can still be selected need a clearly visible outline,
+    // read-only ones stay faint so scoring colors stand out
+    return instance.state.get('readOnly')
+      ? 'border-light'
+      : 'border-dark border-opacity-25'
   },
   dimensionColor () {
     return Template.currentData()?.color ?? 'secondary'
