@@ -139,7 +139,7 @@ Template.taskPageRenderer.onCreated(function () {
 
       whenHeightSettled(lock, () => {
         if (!isCurrent()) return
-        scrollToPageCounter({ lock, container, release })
+        scrollToPageCounter({ lock, container, release, isCurrent })
       })
     })
   }
@@ -149,8 +149,13 @@ Template.taskPageRenderer.onCreated(function () {
 const SETTLE_MS = 100
 // stop waiting for content after this, e.g. on slow images
 const SETTLE_MAX_MS = 1500
-// release the height lock, in case the browser never fires scrollend
-const SCROLL_END_FALLBACK_MS = 1000
+// Safari before 26.2 (iOS 18) has no scrollend event, there a scroll counts
+// as finished once the position stops changing for this long
+const SCROLL_IDLE_MS = 250
+// release the height lock at the latest after this
+const SCROLL_MAX_MS = 3000
+// any of these during the scroll means the user takes over
+const USER_SCROLL_EVENTS = ['touchstart', 'wheel', 'keydown']
 
 const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' &&
@@ -183,29 +188,99 @@ const whenHeightSettled = (lock, callback) => {
   requestAnimationFrame(check)
 }
 
-const scrollToPageCounter = ({ lock, container, release }) => {
+// the counter card's top, but never more than the document can scroll once
+// the lock is released, so releasing never jumps
+const getScrollTarget = (lock, container) => {
   // the document shrinks by this amount once the lock is released
   const shrinkBy = Math.max(0, lock.offsetHeight - getContentHeight(lock))
   const docHeight = document.documentElement.scrollHeight - shrinkBy
   const maxScroll = Math.max(0, docHeight - window.innerHeight)
   const containerTop = container.getBoundingClientRect().top + window.scrollY
-  const top = Math.round(Math.min(containerTop, maxScroll))
+  return Math.round(Math.min(containerTop, maxScroll))
+}
+
+// calls back once, as soon as the scroll fires scrollend, arrives at the
+// target or stops moving; the position check covers browsers without scrollend
+const whenScrollDone = (top, callback) => {
+  const start = performance.now()
+  let lastY = window.scrollY
+  let lastChange = start
+  let done = false
+
+  const finish = () => {
+    if (done) return
+    done = true
+    window.removeEventListener('scrollend', finish)
+    clearTimeout(timeout)
+    callback()
+  }
+
+  const check = now => {
+    if (done) return
+    const y = window.scrollY
+    if (y !== lastY) {
+      lastY = y
+      lastChange = now
+    }
+
+    if (Math.abs(y - top) < 1 || now - lastChange >= SCROLL_IDLE_MS) {
+      return finish()
+    }
+
+    requestAnimationFrame(check)
+  }
+
+  // rAF pauses in background tabs, the timeout does not
+  const timeout = setTimeout(finish, SCROLL_MAX_MS)
+  window.addEventListener('scrollend', finish)
+  requestAnimationFrame(check)
+}
+
+// returns a function that stops watching and tells whether the user
+// touched, wheeled or used the keyboard in the meantime
+const watchUserInput = () => {
+  let interacted = false
+  const onInput = () => { interacted = true }
+  USER_SCROLL_EVENTS.forEach(name => {
+    window.addEventListener(name, onInput, { passive: true })
+  })
+
+  return () => {
+    USER_SCROLL_EVENTS.forEach(name => {
+      window.removeEventListener(name, onInput, { passive: true })
+    })
+    return interacted
+  }
+}
+
+const scrollToPageCounter = ({ lock, container, release, isCurrent }) => {
+  const top = getScrollTarget(lock, container)
 
   if (Math.abs(top - window.scrollY) < 1) {
     return release()
   }
 
-  let released = false
-  const releaseOnce = () => {
-    if (released) return
-    released = true
-    window.removeEventListener('scrollend', releaseOnce)
-    release()
-  }
+  const behavior = prefersReducedMotion() ? 'auto' : 'smooth'
+  const stopWatchingInput = watchUserInput()
 
-  window.addEventListener('scrollend', releaseOnce)
-  setTimeout(releaseOnce, SCROLL_END_FALLBACK_MS)
-  window.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  whenScrollDone(top, () => {
+    release()
+
+    // the target may have moved meanwhile, e.g. the iOS toolbar collapsed or
+    // expanded and changed the viewport height, or the scroll was cut short;
+    // correct it once, after the release took effect, unless the user took over
+    requestAnimationFrame(() => {
+      const userTookOver = stopWatchingInput()
+      if (userTookOver || !isCurrent()) return
+
+      const corrected = getScrollTarget(lock, container)
+      if (Math.abs(corrected - window.scrollY) >= 1) {
+        window.scrollTo({ top: corrected, behavior })
+      }
+    })
+  })
+
+  window.scrollTo({ top, behavior })
 }
 
 Template.taskPageRenderer.helpers({
